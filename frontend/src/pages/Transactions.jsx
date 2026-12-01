@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Search, Download, Printer, X } from 'lucide-react';
+import { toast } from 'sonner';
 import {
   transactionsApi,
   projectsApi,
@@ -35,6 +36,7 @@ export default function Transactions() {
   const [to, setTo] = useState('');
   const [sortBy, setSortBy] = useState('date');
   const [sortDir, setSortDir] = useState('desc');
+  const [exporting, setExporting] = useState(false);
 
   const { data: projects = [] } = useQuery({
     queryKey: ['projs-all'],
@@ -762,6 +764,62 @@ export default function Transactions() {
     },
   ];
 
+  const getAllFilteredTransactions = async () => {
+    const filters = {
+      search: search || undefined,
+      type: type || undefined,
+      projectId: projectId || undefined,
+      categoryId: categoryId || undefined,
+      from: from || undefined,
+      to: to || undefined,
+      sortBy,
+      sortDir,
+      pageSize: 200,
+    };
+    const firstPage = await transactionsApi.list({
+      ...filters,
+      page: 1,
+    });
+    const transactions = [...firstPage.items];
+
+    for (let currentPage = 2; currentPage <= firstPage.totalPages; currentPage += 1) {
+      const result = await transactionsApi.list({
+        ...filters,
+        page: currentPage,
+      });
+      transactions.push(...result.items);
+    }
+
+    return transactions;
+  };
+
+  const handleExport = async (format) => {
+    setExporting(true);
+    try {
+      const transactions = await getAllFilteredTransactions();
+
+      if (format === 'excel') {
+        await exportToExcel(
+          transactions,
+          exportCols,
+          'transactions.xlsx',
+          'Transactions'
+        );
+      } else {
+        await exportToPDF(
+          transactions,
+          exportCols,
+          'Transactions',
+          'transactions.pdf'
+        );
+      }
+    } catch (error) {
+      toast.error(error.friendly || 'Failed to load transactions for export');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   /*
    * PRINT REPORT
    */
@@ -919,14 +977,8 @@ export default function Transactions() {
           <div className="flex gap-2">
             <Button
               variant="outline"
-              onClick={() =>
-                exportToExcel(
-                  data?.items || [],
-                  exportCols,
-                  'transactions.xlsx',
-                  'Transactions'
-                )
-              }
+              onClick={() => handleExport('excel')}
+              disabled={exporting}
               data-testid="txn-export-excel"
             >
               <Download className="w-4 h-4 mr-2" />
@@ -935,14 +987,8 @@ export default function Transactions() {
 
             <Button
               variant="outline"
-              onClick={() =>
-                exportToPDF(
-                  data?.items || [],
-                  exportCols,
-                  'Transactions',
-                  'transactions.pdf'
-                )
-              }
+              onClick={() => handleExport('pdf')}
+              disabled={exporting}
               data-testid="txn-export-pdf"
             >
               PDF
@@ -951,6 +997,7 @@ export default function Transactions() {
             <Button
               variant="outline"
               onClick={handlePrint}
+              disabled={exporting}
               data-testid="txn-print"
             >
               <Printer className="w-4 h-4 mr-2" />

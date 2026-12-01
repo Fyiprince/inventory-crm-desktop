@@ -363,6 +363,13 @@ async function stockIn({
           currentStock: {
             increment: quantity,
           },
+          ...(purchasePrice !== null
+            ? {
+                price: purchasePrice,
+                avgPrice:
+                  (Number(product.price) + purchasePrice) / 2,
+              }
+            : {}),
           ...(location !== undefined
             ? { location: location?.trim() || null }
             : {}),

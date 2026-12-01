@@ -8,6 +8,7 @@ const morgan = require('morgan');
 const path = require('path');
 const fs = require('fs');
 
+const prisma = require('./prisma');
 const routes = require('./routes');
 const { notFound, errorHandler } = require('./middleware/error');
 
@@ -148,31 +149,14 @@ app.use(errorHandler);
 // Start server
 // -----------------------------------------------------------------------------
 
-const server = app.listen(PORT, HOST, () => {
-  const address = server.address();
-  const actualPort =
-    typeof address === 'object' && address
-      ? address.port
-      : PORT;
-
-  console.log(
-    `[inventory-crm] Node/Express server listening on ${HOST}:${actualPort}`
-  );
-
-  if (process.send) {
-    process.send({
-      type: 'ready',
-      port: Number(actualPort),
-    });
-  }
-});
-
-// -----------------------------------------------------------------------------
-// Graceful shutdown
-// -----------------------------------------------------------------------------
+let server;
 
 const shutdown = () => {
   console.log('[inventory-crm] Shutting down...');
+
+  if (!server) {
+    return;
+  }
 
   server.close(() => {
     process.exit(0);
@@ -190,4 +174,44 @@ process.on('message', (msg) => {
   if (msg === 'shutdown') {
     shutdown();
   }
+});
+
+async function startServer() {
+  const productColumns = await prisma.$queryRawUnsafe(
+    'PRAGMA table_info("Product")'
+  );
+  const hasAvgPrice = productColumns.some(
+    (column) => column.name === 'avgPrice'
+  );
+
+  if (productColumns.length > 0 && !hasAvgPrice) {
+    await prisma.$executeRawUnsafe(
+      'ALTER TABLE "Product" ADD COLUMN "avgPrice" REAL'
+    );
+  }
+
+  server = app.listen(PORT, HOST, () => {
+    const address = server.address();
+    const actualPort =
+      typeof address === 'object' && address
+        ? address.port
+        : PORT;
+
+    console.log(
+      `[inventory-crm] Node/Express server listening on ${HOST}:${actualPort}`
+    );
+
+    if (process.send) {
+      process.send({
+        type: 'ready',
+        port: Number(actualPort),
+      });
+    }
+  });
+}
+
+startServer().catch(async (error) => {
+  console.error('[inventory-crm] Could not initialize database schema:', error);
+  await prisma.$disconnect();
+  process.exitCode = 1;
 });

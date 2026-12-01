@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { DatabaseBackup, Download, Upload, Trash2, HardDrive, ShieldCheck } from 'lucide-react';
 
-import { backupApi, API } from '@/lib/api';
+import { backupApi } from '@/lib/api';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Button } from '@/components/ui/button';
 import { formatDateTime } from '@/lib/format';
@@ -101,7 +101,7 @@ export default function Backup() {
                 <td className="data-cell font-mono text-xs">{humanSize(b.size)}</td>
                 <td className="data-cell">{formatDateTime(b.createdAt)}</td>
                 <td className="data-cell text-right">
-                  <a href={`${API}/backup/download`} className="inline-block mr-1"><Button size="sm" variant="ghost"><Download className="w-3.5 h-3.5" /></Button></a>
+                  <a href={backupApi.downloadBackupUrl(b.filename)} className="inline-block mr-1"><Button size="sm" variant="ghost"><Download className="w-3.5 h-3.5" /></Button></a>
                   <Button size="sm" variant="ghost" className="text-red-600 hover:text-red-700" onClick={() => setConfirm(b.filename)} data-testid={`backup-delete-${b.filename}`}><Trash2 className="w-3.5 h-3.5" /></Button>
                 </td>
               </tr>

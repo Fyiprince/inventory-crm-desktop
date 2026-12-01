@@ -10,6 +10,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import dayjs from 'dayjs';
+import { z } from 'zod';
 
 import {
   ArrowDownToLine,
@@ -55,6 +56,13 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 import {
   Select,
@@ -168,6 +176,304 @@ const SearchableOptionSelect = ({
   );
 };
 
+function NewStockInProductDialog({
+  categories,
+  suppliers,
+  defaultCategoryId,
+  defaultSupplierId,
+  onCreated,
+}) {
+  const qc = useQueryClient();
+  const [open, setOpen] = React.useState(false);
+  const [skuSuffix, setSkuSuffix] = React.useState('');
+
+  const form = useForm({
+    resolver: zodResolver(
+      productSchema.extend({
+        categoryId: z.string().min(1, 'Category is required'),
+      })
+    ),
+    defaultValues: {
+      sku: '',
+      name: '',
+      description: '',
+      unit: 'pcs',
+      price: 0,
+      minStock: 0,
+      currentStock: 0,
+      categoryId: '',
+      supplierId: '',
+      location: '',
+      rackNumber: '',
+    },
+  });
+
+  const watchedCategoryId = form.watch('categoryId');
+  const selectedCategory = categories.find(
+    (category) => String(category.id) === String(watchedCategoryId)
+  );
+  const selectedPrefix = selectedCategory?.skuPrefix
+    ? String(selectedCategory.skuPrefix).toUpperCase()
+    : '';
+  const normalizedPrefix =
+    selectedPrefix && !selectedPrefix.endsWith('-')
+      ? `${selectedPrefix}-`
+      : selectedPrefix;
+
+  const mutation = useMutation({
+    mutationFn: (values) =>
+      productsApi.create({
+        ...values,
+        categoryId: values.categoryId,
+        supplierId: values.supplierId || null,
+        location: values.location || null,
+        rackNumber: values.rackNumber || null,
+      }),
+    onSuccess: (product) => {
+      toast.success('Product created');
+      qc.invalidateQueries({ queryKey: ['prods-all'] });
+      qc.invalidateQueries({ queryKey: ['products'] });
+      qc.invalidateQueries({ queryKey: ['summary'] });
+      qc.invalidateQueries({ queryKey: ['inventory'] });
+      setOpen(false);
+      onCreated(product);
+    },
+    onError: (error) =>
+      toast.error(error.friendly || 'Failed to create product'),
+  });
+
+  const openDialog = () => {
+    setSkuSuffix('');
+    form.reset({
+      sku: '',
+      name: '',
+      description: '',
+      unit: 'pcs',
+      price: 0,
+      minStock: 0,
+      currentStock: 0,
+      categoryId: defaultCategoryId || '',
+      supplierId: defaultSupplierId || '',
+      location: '',
+      rackNumber: '',
+    });
+    setOpen(true);
+  };
+
+  const handleCategoryChange = (categoryId) => {
+    const category = categories.find(
+      (item) => String(item.id) === String(categoryId)
+    );
+    const prefix = category?.skuPrefix
+      ? String(category.skuPrefix).toUpperCase()
+      : '';
+    const normalized = prefix && !prefix.endsWith('-')
+      ? `${prefix}-`
+      : prefix;
+
+    form.setValue('categoryId', categoryId, { shouldValidate: true });
+    form.setValue('sku', `${normalized}${skuSuffix}`, {
+      shouldValidate: true,
+    });
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={openDialog}
+        data-testid="stockin-quick-product-open"
+        className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-800 transition-colors duration-150"
+      >
+        <PackagePlus className="w-3 h-3" />
+        New product
+      </button>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent
+          className="max-w-2xl max-h-[90vh] overflow-y-auto"
+          data-testid="stockin-quick-product-dialog"
+        >
+          <DialogHeader>
+            <DialogTitle>Create new product</DialogTitle>
+          </DialogHeader>
+
+          <form
+            onSubmit={form.handleSubmit((values) => mutation.mutate(values))}
+            className="grid grid-cols-2 gap-4"
+          >
+            <div className="col-span-2">
+              <Label>Category *</Label>
+              <SearchableOptionSelect
+                options={categories}
+                value={watchedCategoryId}
+                onChange={handleCategoryChange}
+                placeholder="Search category..."
+                searchPlaceholder="Search category..."
+                noneOption={{ label: 'Select category' }}
+              />
+              {selectedCategory?.skuPrefix && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  SKU prefix:{' '}
+                  <span className="font-mono font-medium text-zinc-900">
+                    {selectedCategory.skuPrefix}
+                  </span>
+                </p>
+              )}
+              {form.formState.errors.categoryId && (
+                <p className="mt-1 text-xs text-red-600">
+                  {form.formState.errors.categoryId.message}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <Label>SKU *</Label>
+              <div className="flex h-9 w-full items-center overflow-hidden rounded-md border border-input bg-background">
+                <span className="flex h-full items-center border-r border-input bg-muted/40 px-3 font-mono text-sm text-muted-foreground">
+                  {normalizedPrefix || 'SKU-'}
+                </span>
+                <Input
+                  value={skuSuffix}
+                  onChange={(event) => {
+                    const suffix = event.target.value.replace(/\s/g, '');
+                    setSkuSuffix(suffix);
+                    form.setValue('sku', `${normalizedPrefix}${suffix}`, {
+                      shouldValidate: true,
+                    });
+                  }}
+                  placeholder="001"
+                  className="h-full border-0 focus-visible:ring-0"
+                  data-testid="stockin-quick-product-sku-suffix"
+                />
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Enter only the numeric/alphanumeric suffix, e.g. 001, 002.
+              </p>
+              {form.formState.errors.sku && (
+                <p className="mt-1 text-xs text-red-600">
+                  {form.formState.errors.sku.message}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <Label>Name *</Label>
+              <Input
+                {...form.register('name')}
+                placeholder="Product name"
+                data-testid="stockin-quick-product-name"
+              />
+              {form.formState.errors.name && (
+                <p className="mt-1 text-xs text-red-600">
+                  {form.formState.errors.name.message}
+                </p>
+              )}
+            </div>
+
+            <div className="col-span-2">
+              <Label>Description</Label>
+              <Textarea
+                {...form.register('description')}
+                rows={2}
+                placeholder="Product description..."
+                data-testid="stockin-quick-product-description"
+              />
+            </div>
+
+            <div>
+              <Label>Supplier</Label>
+              <SearchableOptionSelect
+                options={suppliers}
+                value={form.watch('supplierId')}
+                onChange={(value) => form.setValue('supplierId', value)}
+                placeholder="Search supplier..."
+                searchPlaceholder="Search supplier..."
+                noneOption={{ label: 'No supplier' }}
+              />
+            </div>
+
+            <div>
+              <Label>Current stock</Label>
+              <Input
+                type="number"
+                min="0"
+                {...form.register('currentStock', { valueAsNumber: true })}
+                data-testid="stockin-quick-product-currentStock"
+              />
+            </div>
+
+            <div>
+              <Label>Minimum stock</Label>
+              <Input
+                type="number"
+                min="0"
+                {...form.register('minStock', { valueAsNumber: true })}
+                data-testid="stockin-quick-product-minStock"
+              />
+            </div>
+
+            <div>
+              <Label>Unit</Label>
+              <Input
+                {...form.register('unit')}
+                placeholder="pcs, kg, roll..."
+                data-testid="stockin-quick-product-unit"
+              />
+            </div>
+
+            <div>
+              <Label>Price</Label>
+              <Input
+                type="number"
+                step="0.01"
+                min="0"
+                {...form.register('price', { valueAsNumber: true })}
+                data-testid="stockin-quick-product-price"
+              />
+            </div>
+
+            <div>
+              <Label>Location</Label>
+              <Input
+                {...form.register('location')}
+                placeholder="e.g. Warehouse A"
+                data-testid="stockin-quick-product-location"
+              />
+            </div>
+
+            <div>
+              <Label>Rack Number</Label>
+              <Input
+                {...form.register('rackNumber')}
+                placeholder="e.g. R-01"
+                data-testid="stockin-quick-product-rackNumber"
+              />
+            </div>
+
+            <DialogFooter className="col-span-2 mt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={mutation.isPending}
+                data-testid="stockin-quick-product-submit"
+              >
+                {mutation.isPending ? 'Creating...' : 'Create product'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
 export default function StockIn() {
   const qc = useQueryClient();
 
@@ -246,6 +552,7 @@ export default function StockIn() {
     () => products.find((p) => p.id === productId),
     [products, productId]
   );
+  const autoFilledProductId = React.useRef(null);
 
   const selectedSupplier = useMemo(
     () => suppliers.find((s) => s.id === supplierId),
@@ -326,23 +633,27 @@ export default function StockIn() {
         selected.supplierId
       );
     }
-
-    if (
-      selected?.price !== undefined &&
-      selected?.price !== null &&
-      !unitCost
-    ) {
-      form.setValue(
-        'unitCost',
-        selected.price
-      );
-    }
   }, [
     selected,
     supplierId,
-    unitCost,
     form,
   ]);
+
+  React.useEffect(() => {
+    if (!selected) {
+      autoFilledProductId.current = null;
+      return;
+    }
+
+    if (autoFilledProductId.current === selected.id) {
+      return;
+    }
+
+    autoFilledProductId.current = selected.id;
+    form.setValue('unitCost', selected.price ?? '');
+    form.setValue('location', selected.location || '');
+    form.setValue('rackNumber', selected.rackNumber || '');
+  }, [selected, form]);
 
   /*
    * STOCK IN MUTATION
@@ -523,117 +834,22 @@ export default function StockIn() {
                   Product *
                 </Label>
 
-                <QuickCreate
-                  label="New product"
-                  title="Create new product"
-                  schema={productSchema}
-                  defaults={{
-                    sku: '',
-                    name: '',
-                    description: '',
-                    unit: 'pcs',
-                    price: 0,
-                    minStock: 0,
-                    currentStock: 0,
-                    categoryId: '',
-                    supplierId: '',
-                    location: '',
-                    rackNumber: '',
-                  }}
-                  fields={[
-                    {
-                      name: 'sku',
-                      label: 'SKU',
-                      required: true,
-                      placeholder: 'PRD-0009',
-                      half: true,
-                      full: false,
-                    },
-                    {
-                      name: 'name',
-                      label: 'Product name',
-                      required: true,
-                      half: true,
-                      full: false,
-                    },
-                    {
-                      name: 'unit',
-                      label: 'Unit',
-                      placeholder: 'pcs, kg, roll…',
-                      half: true,
-                      full: false,
-                    },
-                    {
-                      name: 'price',
-                      label: 'List price (₹)',
-                      type: 'number',
-                      step: '0.01',
-                      min: '0',
-                      half: true,
-                      full: false,
-                    },
-                    {
-                      name: 'minStock',
-                      label: 'Minimum stock',
-                      type: 'number',
-                      min: '0',
-                      half: true,
-                      full: false,
-                    },
-                    {
-                      name: 'currentStock',
-                      label: 'Opening stock',
-                      type: 'number',
-                      min: '0',
-                      half: true,
-                      full: false,
-                    },
-                    {
-                      name: 'location',
-                      label: 'Location',
-                      half: true,
-                      full: false,
-                    },
-                    {
-                      name: 'rackNumber',
-                      label: 'Rack Number',
-                      half: true,
-                      full: false,
-                    },
-                    {
-                      name: 'description',
-                      label: 'Description',
-                      textarea: true,
-                    },
-                  ]}
-                  createFn={(v) =>
-                    productsApi.create({
-                      ...v,
-                      categoryId:
-                        categoryId || null,
-                      supplierId: null,
-                      location:
-                        v.location || null,
-                      rackNumber:
-                        v.rackNumber || null,
-                    })
-                  }
-                  invalidateKeys={[
-                    ['prods-all'],
-                    ['products'],
-                    ['summary'],
-                    ['inventory'],
-                  ]}
-                  onCreated={(id) =>
-                    form.setValue(
-                      'productId',
-                      id,
-                      {
+                <NewStockInProductDialog
+                  categories={categories}
+                  suppliers={suppliers}
+                  defaultCategoryId={categoryId}
+                  defaultSupplierId={supplierId}
+                  onCreated={(product) => {
+                    setCategoryId(product.categoryId || '');
+                    form.setValue('productId', product.id, {
+                      shouldValidate: true,
+                    });
+                    if (product.supplierId) {
+                      form.setValue('supplierId', product.supplierId, {
                         shouldValidate: true,
-                      }
-                    )
-                  }
-                  testId="stockin-quick-product"
+                      });
+                    }
+                  }}
                 />
 
               </div>

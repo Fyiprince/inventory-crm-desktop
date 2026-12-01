@@ -26,6 +26,41 @@ export default function Inventory() {
     queryKey: ['inventory', { page, search, categoryId, lowStock, sortBy, sortDir }],
     queryFn: () => productsApi.list({ page, pageSize: 15, search, categoryId: categoryId || undefined, lowStock, sortBy, sortDir }),
   });
+  const { data: allProducts = [] } = useQuery({
+    queryKey: ['prods-all'],
+    queryFn: productsApi.all,
+  });
+
+  const exportProducts = React.useMemo(() => {
+    const query = search.trim().toLowerCase();
+    const rows = allProducts.filter((product) => {
+      const searchMatch =
+        !query ||
+        String(product.name || '').toLowerCase().includes(query) ||
+        String(product.sku || '').toLowerCase().includes(query);
+      const categoryMatch =
+        !categoryId || product.categoryId === categoryId;
+      const lowStockMatch =
+        !lowStock || Number(product.currentStock) <= Number(product.minStock);
+
+      return searchMatch && categoryMatch && lowStockMatch;
+    });
+
+    rows.sort((a, b) => {
+      const aValue = a[sortBy];
+      const bValue = b[sortBy];
+      const comparison =
+        typeof aValue === 'string' || typeof bValue === 'string'
+          ? String(aValue || '').localeCompare(String(bValue || ''), undefined, {
+              sensitivity: 'base',
+            })
+          : Number(aValue || 0) - Number(bValue || 0);
+
+      return sortDir === 'asc' ? comparison : -comparison;
+    });
+
+    return rows;
+  }, [allProducts, search, categoryId, lowStock, sortBy, sortDir]);
 
   const columns = [
     { key: 'sku', header: 'SKU', sortable: true, cell: (r) => <span className="font-mono text-xs">{r.sku}</span> },
@@ -76,7 +111,7 @@ export default function Inventory() {
   ];
 
   const handlePrint = () => {
-    const rows = (data?.items || []).map((r) => [
+    const rows = exportProducts.map((r) => [
       r.sku,
       r.name,
       r.category?.name || '—',
@@ -97,8 +132,8 @@ export default function Inventory() {
         description="Live view of current stock. Filter by category, view low-stock only, and export or print for audits."
         actions={
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => exportToExcel(data?.items || [], exportCols, 'inventory.xlsx', 'Inventory')} data-testid="inv-export-excel"><Download className="w-4 h-4 mr-2" />Excel</Button>
-            <Button variant="outline" onClick={() => exportToPDF(data?.items || [], exportCols, 'Inventory Report', 'inventory.pdf')} data-testid="inv-export-pdf">PDF</Button>
+            <Button variant="outline" onClick={() => exportToExcel(exportProducts, exportCols, 'inventory.xlsx', 'Inventory')} data-testid="inv-export-excel"><Download className="w-4 h-4 mr-2" />Excel</Button>
+            <Button variant="outline" onClick={() => exportToPDF(exportProducts, exportCols, 'Inventory Report', 'inventory.pdf')} data-testid="inv-export-pdf">PDF</Button>
             <Button variant="outline" onClick={handlePrint} data-testid="inv-print"><Printer className="w-4 h-4 mr-2" />Print</Button>
           </div>
         }

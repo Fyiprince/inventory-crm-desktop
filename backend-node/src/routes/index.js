@@ -1,6 +1,7 @@
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const multer = require('multer');
 
 const c = require('../controllers');
@@ -315,20 +316,29 @@ router.put(
 // BACKUP & RESTORE
 // =====================================================
 
-// IMPORTANT:
-// Your project is running locally on Windows.
-// So don't hard-code /app/backend-node/data/crm.db.
-//
-// process.cwd() will point to:
-// C:\Users\rahul\Music\app\backend-node
-//
-// Therefore DB path becomes:
-// C:\Users\rahul\Music\app\backend-node\data\crm.db
+function resolveDatabasePath() {
+  if (process.env.DB_PATH) {
+    return path.resolve(process.env.DB_PATH);
+  }
 
-const DB_PATH = path.resolve(
-  process.env.DB_PATH ||
-    path.join(process.cwd(), 'data', 'crm.db')
-);
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl?.startsWith('file:')) {
+    if (!databaseUrl) {
+      return path.resolve(process.cwd(), 'data', 'crm.db');
+    }
+
+    throw new Error('Backup and restore require a SQLite DATABASE_URL.');
+  }
+
+  const databasePath = decodeURIComponent(
+    databaseUrl.slice('file:'.length).split(/[?#]/, 1)[0]
+  );
+  return path.isAbsolute(databasePath)
+    ? path.resolve(databasePath)
+    : path.resolve(__dirname, '..', '..', 'prisma', databasePath);
+}
+
+const DB_PATH = resolveDatabasePath();
 
 const BACKUP_DIR = path.resolve(
   process.env.BACKUP_DIR ||
@@ -348,21 +358,45 @@ if (!fs.existsSync(BACKUP_DIR)) {
 
 router.get(
   '/backup/download',
-  (req, res) => {
-    if (!fs.existsSync(DB_PATH)) {
-      return res.status(404).json({
-        error: 'Database file not found',
+  async (req, res, next) => {
+    let tempDir;
+
+    try {
+      if (!fs.existsSync(DB_PATH)) {
+        return res.status(404).json({
+          error: 'Database file not found',
+        });
+      }
+
+      tempDir = fs.mkdtempSync(
+        path.join(os.tmpdir(), 'inventory-crm-download-')
+      );
+      const timestamp = new Date()
+        .toISOString()
+        .replace(/[:.]/g, '-');
+      const snapshotPath = path.join(tempDir, `crm-${timestamp}.db`);
+
+      await prisma.$executeRawUnsafe(
+        `VACUUM INTO '${snapshotPath.replace(/'/g, "''")}'`
+      );
+
+      res.download(snapshotPath, `crm-backup-${timestamp}.db`, (error) => {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+
+        if (error) {
+          if (!res.headersSent) {
+            next(error);
+          } else {
+            console.error('[backup] Database download failed:', error);
+          }
+        }
       });
+    } catch (error) {
+      if (tempDir) {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      }
+      next(error);
     }
-
-    const timestamp = new Date()
-      .toISOString()
-      .replace(/[:.]/g, '-');
-
-    res.download(
-      DB_PATH,
-      `crm-backup-${timestamp}.db`
-    );
   }
 );
 
@@ -389,12 +423,8 @@ router.post(
         `crm-${timestamp}.db`
       );
 
-      // Disconnect Prisma before copying SQLite database.
-      await prisma.$disconnect();
-
-      fs.copyFileSync(
-        DB_PATH,
-        destination
+      await prisma.$executeRawUnsafe(
+        `VACUUM INTO '${destination.replace(/'/g, "''")}'`
       );
 
       const stat = fs.statSync(
@@ -457,6 +487,34 @@ router.get(
     } catch (error) {
       next(error);
     }
+  }
+);
+
+router.get(
+  '/backup/:filename/download',
+  (req, res, next) => {
+    const filename = req.params.filename;
+    const filePath = path.join(BACKUP_DIR, filename);
+
+    if (
+      path.basename(filename) !== filename ||
+      path.extname(filename).toLowerCase() !== '.db' ||
+      !fs.existsSync(filePath)
+    ) {
+      return res.status(404).json({
+        error: 'Backup not found',
+      });
+    }
+
+    res.download(filePath, filename, (error) => {
+      if (error) {
+        if (!res.headersSent) {
+          next(error);
+        } else {
+          console.error('[backup] Backup download failed:', error);
+        }
+      }
+    });
   }
 );
 

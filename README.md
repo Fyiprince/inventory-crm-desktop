@@ -34,7 +34,46 @@ The installer will be placed in `dist/`.
 
 The target PC **does not need Node.js, npm, VS Code, Prisma, or a separate backend installation**. Those are only needed on the PC used to build the installer.
 
+## Update an existing client installation without losing data
+
+The live database is kept outside the install folder in Electron's per-user
+data folder. The installer uses the same application ID, so install the new
+version over the existing installation; do not uninstall the old version or
+delete its data folder first.
+
+1. On the client's PC, open Inventory CRM and choose **Help → Open Data Folder**.
+2. Close Inventory CRM completely. Copy `crm.db` and the `backups` folder from
+   the opened folder to a safe location outside it. This is a precautionary
+   backup; do not move or replace the originals.
+3. Give the client the newly built `Inventory CRM Setup ... .exe` from `dist/`.
+   Run it as the same Windows user that uses the existing CRM.
+4. Choose the existing install folder if the installer asks, and complete the
+   installation. Do not uninstall the previous version or remove its
+   `%APPDATA%\inventory-crm-desktop` data folder.
+5. Launch Inventory CRM and check the existing products/categories. Then use
+   **Backup & Restore → Create backup** and **Download current DB** to confirm
+   backups work on that PC.
+
+The database and backup folders are excluded from the installer payload. An
+upgrade replaces application files only; it must not overwrite the client's
+per-user `crm.db`.
+
 ## Preview from source
+
+For a live React preview, run these commands in separate terminals:
+
+```powershell
+npm run frontend:dev
+```
+
+```powershell
+npm run backend:dev
+```
+
+The development backend uses the existing per-user database when available.
+Open `http://localhost:3000` for the preview.
+
+To run the built desktop app instead:
 
 ```powershell
 npm run install:all

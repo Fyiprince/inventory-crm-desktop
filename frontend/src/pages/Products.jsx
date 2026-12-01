@@ -608,6 +608,9 @@ export default function Products() {
         )
       : data?.totalPages || 1;
 
+  const exportProducts =
+    sortedFilteredProducts || allProducts;
+
 
   /* =======================================================
      FORM
@@ -1170,6 +1173,19 @@ export default function Products() {
     },
 
     {
+      key: 'avgPrice',
+      header: 'Avg Price',
+
+      cell: (row) => (
+        <span className="font-mono">
+          {row.avgPrice == null
+            ? '—'
+            : formatINR(row.avgPrice)}
+        </span>
+      ),
+    },
+
+    {
       key: 'currentStock',
       header: 'Stock',
       sortable: true,
@@ -1313,6 +1329,11 @@ export default function Products() {
     },
 
     {
+      header: 'Avg Price (INR)',
+      accessor: (row) => row.avgPrice ?? '',
+    },
+
+    {
       header: 'Current Stock',
       accessor: 'currentStock',
     },
@@ -1409,7 +1430,7 @@ export default function Products() {
               variant="outline"
               onClick={() =>
                 exportToExcel(
-                  displayedProducts,
+                  exportProducts,
                   exportCols,
                   'products.xlsx',
                   'Products'
@@ -1433,7 +1454,7 @@ export default function Products() {
               variant="outline"
               onClick={() =>
                 exportToPDF(
-                  displayedProducts,
+                  exportProducts,
                   exportCols,
                   'Products',
                   'products.pdf'

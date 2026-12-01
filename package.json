@@ -8,7 +8,7 @@
     "install:all": "npm install && npm --prefix backend-node install && npm --prefix frontend install",
     "frontend:dev": "npm --prefix frontend run dev",
     "frontend:build": "npm --prefix frontend run build",
-    "backend:dev": "npm --prefix backend-node start",
+    "backend:dev": "npm --prefix backend-node run dev",
     "electron": "electron .",
     "start": "npm run frontend:build && electron .",
     "dist:win": "npm run frontend:build && electron-builder --win nsis",
@@ -37,18 +37,22 @@
         "to": "frontend/build"
       },
       {
-        "from": "backend-package",
+        "from": "backend-node",
         "to": "backend-node",
         "filter": [
           "**/*",
+          "!**/.env",
           "!node_modules/**",
+          "!data/**",
+          "!backups/**",
+          "!temp/**",
           "!**/*.log",
           "!**/*.md",
           "!**/*.map"
         ]
       },
       {
-        "from": "backend-package/node_modules",
+        "from": "backend-node/node_modules",
         "to": "backend-node/node_modules"
       }
     ],

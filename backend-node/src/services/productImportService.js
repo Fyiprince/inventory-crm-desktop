@@ -296,6 +296,9 @@ function convertRow(row) {
   const price = toNumber(
     getField(normalized, [
       'price',
+      'priceinr',
+      'listprice',
+      'listpriceinr',
       'purchaseprice',
       'purchasecost',
       'cost',
@@ -347,6 +350,8 @@ function convertRow(row) {
     getField(normalized, [
       'category',
       'categoryname',
+      'productcategory',
+      'productcategoryname',
     ])
   );
 
@@ -356,6 +361,8 @@ function convertRow(row) {
       'suppliername',
       'vendor',
       'vendorname',
+      'suppliercompany',
+      'suppliercompanyname',
     ])
   );
 
@@ -380,20 +387,47 @@ function convertRow(row) {
 |--------------------------------------------------------------------------
 */
 
-async function findCategoryId(categoryName, tx) {
-  if (!categoryName) {
+function isEmptyReference(value) {
+  return !value || ['-', '—', 'n/a', 'na', 'none', 'null'].includes(
+    value.trim().toLocaleLowerCase()
+  );
+}
+
+async function findCategoryId(categoryName, categories, tx, sku) {
+  if (isEmptyReference(categoryName)) {
     return null;
   }
 
-  const category = await tx.category.findFirst({
-    where: {
-      name: {
-        equals: categoryName,
-      },
+  const normalizedName = categoryName.trim().toLocaleLowerCase();
+  const category = categories.find(
+    (item) =>
+      item.id === categoryName ||
+      item.name.trim().toLocaleLowerCase() === normalizedName
+  );
+
+  if (category) {
+    return category.id;
+  }
+
+  const skuPrefixMatch = String(sku || '').match(
+    /^([A-Za-z][A-Za-z0-9]*?)[-_]?\d+$/
+  );
+  const skuPrefix = skuPrefixMatch
+    ? `${skuPrefixMatch[1]}-`.toUpperCase()
+    : '';
+  const createdCategory = await tx.category.create({
+    data: {
+      name: categoryName.trim(),
+      skuPrefix,
+    },
+    select: {
+      id: true,
+      name: true,
     },
   });
 
-  return category ? category.id : null;
+  categories.push(createdCategory);
+  return createdCategory.id;
 }
 
 /*
@@ -402,20 +436,34 @@ async function findCategoryId(categoryName, tx) {
 |--------------------------------------------------------------------------
 */
 
-async function findSupplierId(supplierName, tx) {
-  if (!supplierName) {
+async function findSupplierId(supplierName, suppliers, tx) {
+  if (isEmptyReference(supplierName)) {
     return null;
   }
 
-  const supplier = await tx.supplier.findFirst({
-    where: {
-      name: {
-        equals: supplierName,
-      },
+  const normalizedName = supplierName.trim().toLocaleLowerCase();
+  const supplier = suppliers.find(
+    (item) =>
+      item.id === supplierName ||
+      item.name.trim().toLocaleLowerCase() === normalizedName
+  );
+
+  if (supplier) {
+    return supplier.id;
+  }
+
+  const createdSupplier = await tx.supplier.create({
+    data: {
+      name: supplierName.trim(),
+    },
+    select: {
+      id: true,
+      name: true,
     },
   });
 
-  return supplier ? supplier.id : null;
+  suppliers.push(createdSupplier);
+  return createdSupplier.id;
 }
 
 /*
@@ -444,6 +492,19 @@ async function importProducts(rows) {
   };
 
   await prisma.$transaction(async (tx) => {
+    const categories = await tx.category.findMany({
+      select: {
+        id: true,
+        name: true,
+      },
+    });
+    const suppliers = await tx.supplier.findMany({
+      select: {
+        id: true,
+        name: true,
+      },
+    });
+
     for (let index = 0; index < rows.length; index++) {
       const rowNumber = index + 2;
 
@@ -484,17 +545,18 @@ async function importProducts(rows) {
          * Find category / supplier if supplied.
          */
 
-        const categoryId =
-          await findCategoryId(
-            product.categoryName,
-            tx
-          );
+        const categoryId = await findCategoryId(
+          product.categoryName,
+          categories,
+          tx,
+          product.sku
+        );
 
-        const supplierId =
-          await findSupplierId(
-            product.supplierName,
-            tx
-          );
+        const supplierId = await findSupplierId(
+          product.supplierName,
+          suppliers,
+          tx
+        );
 
         /*
          * Check whether SKU already exists.
@@ -520,8 +582,8 @@ async function importProducts(rows) {
             product.location || null,
           rackNumber:
             product.rackNumber || null,
-          categoryId,
-          supplierId,
+          categoryId: categoryId || existing?.categoryId || null,
+          supplierId: supplierId || existing?.supplierId || null,
         };
 
         /*

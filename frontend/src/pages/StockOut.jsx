@@ -67,6 +67,7 @@ export default function StockOut() {
   const quantity = Number(form.watch('quantity') || 0);
   const unitCost = Number(form.watch('unitCost') || 0);
   const projectId = form.watch('projectId');
+  const autoFilledProductId = React.useRef(null);
 
   const { data: recent = [] } = useQuery({
     queryKey: ['recent-out'],
@@ -76,22 +77,6 @@ export default function StockOut() {
         pageSize: 6,
         page: 1,
       }),
-  });
-
-  // Fetch all Stock In transactions for the selected product
-  // so the Stock Out price can use the weighted average purchase price.
-  const { data: purchaseTransactions = {} } = useQuery({
-    queryKey: ['stockout-purchase-transactions', productId],
-    queryFn: () =>
-      transactionsApi.list({
-        productId,
-        type: 'IN',
-        pageSize: 1000,
-        page: 1,
-        sortBy: 'date',
-        sortDir: 'desc',
-      }),
-    enabled: !!productId,
   });
 
   const selected = useMemo(
@@ -104,53 +89,22 @@ export default function StockOut() {
 
   const totalValue = quantity * unitCost;
 
-  // Weighted average purchase price from Stock In transactions.
-  const averagePurchasePrice = useMemo(() => {
-    const transactions = purchaseTransactions?.items || [];
-
-    const validTransactions = transactions.filter(
-      (txn) =>
-        txn.type === 'IN' &&
-        txn.unitCost !== null &&
-        txn.unitCost !== undefined &&
-        Number(txn.unitCost) >= 0 &&
-        Number(txn.quantity) > 0
-    );
-
-    if (validTransactions.length === 0) {
-      return 0;
-    }
-
-    let totalQuantity = 0;
-    let totalPurchaseValue = 0;
-
-    validTransactions.forEach((txn) => {
-      const qty = Number(txn.quantity || 0);
-      const price = Number(txn.unitCost || 0);
-
-      totalQuantity += qty;
-      totalPurchaseValue += qty * price;
-    });
-
-    return totalQuantity > 0
-      ? totalPurchaseValue / totalQuantity
-      : 0;
-  }, [purchaseTransactions]);
-
-  // Auto-fill Stock Out price whenever a product is selected.
+  // Use the product's current catalog price for Stock Out.
   React.useEffect(() => {
-    if (!productId) return;
-
-    if (averagePurchasePrice > 0) {
-      form.setValue(
-        'unitCost',
-        Number(averagePurchasePrice.toFixed(3)),
-        {
-          shouldValidate: true,
-        }
-      );
+    if (!productId) {
+      autoFilledProductId.current = null;
+      return;
     }
-  }, [productId, averagePurchasePrice, form]);
+
+    if (!selected || autoFilledProductId.current === selected.id) {
+      return;
+    }
+
+    autoFilledProductId.current = selected.id;
+    form.setValue('unitCost', selected.price ?? 0, {
+      shouldValidate: true,
+    });
+  }, [productId, selected, form]);
 
   const mut = useMutation({
     mutationFn: transactionsApi.stockOut,
@@ -303,8 +257,8 @@ export default function StockOut() {
               )}
 
               <p className="text-xs text-muted-foreground mt-1">
-                {averagePurchasePrice > 0
-                  ? `Auto-filled from average purchase price: ${formatCurrency(averagePurchasePrice)}`
+                {selected
+                  ? `Auto-filled from current product price: ${formatCurrency(selected.price)}`
                   : 'Price per unit'}
               </p>
             </div>

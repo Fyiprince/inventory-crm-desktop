@@ -51,6 +51,7 @@ model Product {
   description  String?
   unit         String    @default("pcs")
   price        Float     @default(0)
+  avgPrice     Float?
   minStock     Int       @default(0)
   currentStock Int       @default(0)
 

@@ -59,6 +59,7 @@ export const backupApi = {
   list: () => http.get('/backup/list').then((r) => r.data),
   create: () => http.post('/backup/create').then((r) => r.data),
   downloadUrl: () => `${API}/backup/download`,
+  downloadBackupUrl: (filename) => `${API}/backup/${encodeURIComponent(filename)}/download`,
   remove: (filename) => http.delete(`/backup/${filename}`).then((r) => r.data),
   restore: (file) => {
     const fd = new FormData();
