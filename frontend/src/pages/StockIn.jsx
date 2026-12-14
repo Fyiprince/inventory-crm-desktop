@@ -56,6 +56,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
+import { SearchableSelect } from '@/components/ui/searchable-select';
 import {
   Dialog,
   DialogContent,
@@ -854,7 +855,7 @@ export default function StockIn() {
 
               </div>
 
-              <Select
+              <SearchableSelect
                 value={productId}
                 onValueChange={(v) =>
                   form.setValue(
@@ -865,30 +866,27 @@ export default function StockIn() {
                     }
                   )
                 }
-              >
-
-                <SelectTrigger data-testid="stockin-product">
-                  <SelectValue placeholder="Select a product to receive" />
-                </SelectTrigger>
-
-                <SelectContent>
-
-                  {filteredProducts.map((p) => (
-                    <SelectItem
-                      key={p.id}
-                      value={p.id}
-                    >
-                      <span className="font-mono text-xs mr-2 text-muted-foreground">
+                options={filteredProducts.map((p) => ({
+                  value: p.id,
+                  label: `${p.sku} — ${p.name}`,
+                  searchText: `${p.sku} ${p.name} ${p.category?.name || ''} ${p.location || ''} ${p.rackNumber || ''}`,
+                  render: () => (
+                    <div className="min-w-0 flex items-center gap-2">
+                      <span className="shrink-0 font-mono text-xs text-muted-foreground">
                         {p.sku}
                       </span>
-
-                      {p.name}
-                    </SelectItem>
-                  ))}
-
-                </SelectContent>
-
-              </Select>
+                      <span className="truncate">{p.name}</span>
+                      <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                        {p.currentStock} {p.unit}
+                      </span>
+                    </div>
+                  ),
+                }))}
+                placeholder="Select a product to receive"
+                searchPlaceholder="Type SKU or product name…"
+                emptyMessage="No matching products found."
+                testId="stockin-product"
+              />
 
               {form.formState.errors.productId && (
                 <p className="text-xs text-red-600 mt-1">

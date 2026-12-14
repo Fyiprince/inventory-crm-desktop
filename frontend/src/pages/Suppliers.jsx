@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
-import { Plus, Pencil, Trash2 } from 'lucide-react';
+import { Plus, Pencil, Trash2, Upload, Loader2 } from 'lucide-react';
 
 import { suppliersApi } from '@/lib/api';
 import { supplierSchema } from '@/lib/schemas';
@@ -37,6 +37,7 @@ export default function Suppliers() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [confirmId, setConfirmId] = useState(null);
+  const fileInputRef = React.useRef(null);
 
   const { data } = useQuery({
     queryKey: ['suppliers', page],
@@ -101,6 +102,45 @@ export default function Suppliers() {
     },
     onError: (e) => toast.error(e.friendly || 'Failed'),
   });
+
+  const importMut = useMutation({
+    mutationFn: suppliersApi.importFile,
+    onSuccess: (result) => {
+      const imported = result.imported || 0;
+      const updated = result.updated || 0;
+      const skipped = result.skipped || 0;
+      const errors = (result.errors || [])
+        .slice(0, 3)
+        .map((item) => `Row ${item.row}: ${item.message}`)
+        .join(' · ');
+
+      if (imported || updated) {
+        toast.success(
+          `${imported} supplier${imported === 1 ? '' : 's'} imported, ${updated} updated${skipped ? `, ${skipped} skipped` : ''}`,
+          errors ? { description: errors } : undefined
+        );
+      } else {
+        toast.error(
+          'No suppliers imported',
+          errors ? { description: errors } : undefined
+        );
+      }
+
+      qc.invalidateQueries({ queryKey: ['suppliers'] });
+      qc.invalidateQueries({ queryKey: ['sups-all'] });
+      qc.invalidateQueries({ queryKey: ['summary'] });
+    },
+    onError: (error) =>
+      toast.error(error.friendly || error.message || 'Failed to import suppliers'),
+    onSettled: () => {
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    },
+  });
+
+  const handleImport = (event) => {
+    const file = event.target.files?.[0];
+    if (file) importMut.mutate(file);
+  };
 
   const columns = [
     {
@@ -191,15 +231,38 @@ export default function Suppliers() {
       <PageHeader
         overline="Catalog"
         title="Suppliers"
-        description="Vendors and partners feeding your inventory pipeline."
+        description="Vendors and partners feeding your inventory pipeline. Import Excel or CSV files with supplier name, contact, phone, email, GSTIN and address columns."
         actions={
-          <Button
-            onClick={openCreate}
-            data-testid="supplier-add-btn"
-          >
-            <Plus className="w-4 h-4 mr-2" />
-            New supplier
-          </Button>
+          <>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              className="hidden"
+              onChange={handleImport}
+              data-testid="supplier-import-input"
+            />
+            <Button
+              variant="outline"
+              disabled={importMut.isPending}
+              onClick={() => fileInputRef.current?.click()}
+              data-testid="supplier-import-btn"
+            >
+              {importMut.isPending ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Upload className="w-4 h-4" />
+              )}
+              Import
+            </Button>
+            <Button
+              onClick={openCreate}
+              data-testid="supplier-add-btn"
+            >
+              <Plus className="w-4 h-4" />
+              New supplier
+            </Button>
+          </>
         }
       />
 

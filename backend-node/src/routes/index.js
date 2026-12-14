@@ -52,6 +52,25 @@ const productImportUpload = multer({
   },
 });
 
+const supplierImportUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 10 * 1024 * 1024,
+  },
+  fileFilter: (req, file, cb) => {
+    const allowedExtensions = ['.xlsx', '.xls', '.csv'];
+    const extension = path.extname(file.originalname).toLowerCase();
+
+    if (!allowedExtensions.includes(extension)) {
+      return cb(
+        new Error('Only Excel (.xlsx, .xls) or CSV (.csv) files are allowed')
+      );
+    }
+
+    cb(null, true);
+  },
+});
+
 // =====================================================
 // HEALTH
 // =====================================================
@@ -104,6 +123,12 @@ router.delete(
 router.get('/suppliers', c.listSuppliers);
 
 router.get('/suppliers/all', c.allSuppliers);
+
+router.post(
+  '/suppliers/import',
+  supplierImportUpload.single('file'),
+  c.importSuppliers
+);
 
 router.get('/suppliers/:id', c.getSupplier);
 
@@ -167,6 +192,11 @@ router.get(
 router.get(
   '/products/:id',
   c.getProduct
+);
+
+router.post(
+  '/products/delete-many',
+  c.deleteProducts
 );
 
 router.post(

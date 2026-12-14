@@ -2,6 +2,7 @@ const { z } = require('zod');
 
 const categoryService = require('../services/categoryService');
 const supplierService = require('../services/supplierService');
+const supplierImportService = require('../services/supplierImportService');
 const projectService = require('../services/projectService');
 const productService = require('../services/productService');
 const productImportService = require('../services/productImportService');
@@ -275,6 +276,23 @@ module.exports = {
     res.json({ success: true });
   }),
 
+  importSuppliers: wrap(async (req, res) => {
+    if (!req.file) {
+      return res.status(400).json({
+        error: 'Please upload an Excel or CSV file',
+      });
+    }
+
+    const result = await supplierImportService.importFromFile(
+      req.file.buffer,
+      req.file.originalname
+    );
+    res.json({
+      success: true,
+      ...result,
+    });
+  }),
+
   // Projects
 
   listProjects: wrap(async (req, res) =>
@@ -361,6 +379,25 @@ module.exports = {
   deleteProduct: wrap(async (req, res) => {
     await productService.remove(req.params.id);
     res.json({ success: true });
+  }),
+
+  deleteProducts: wrap(async (req, res) => {
+    const ids = req.body?.ids;
+    if (
+      !Array.isArray(ids) ||
+      ids.length === 0 ||
+      ids.some((id) => typeof id !== 'string' || !id.trim())
+    ) {
+      return res.status(400).json({
+        error: 'Provide at least one valid product ID',
+      });
+    }
+
+    const result = await productService.removeMany([...new Set(ids)]);
+    res.json({
+      success: true,
+      deleted: result.count,
+    });
   }),
 
   lowStockProducts: wrap(async (req, res) =>

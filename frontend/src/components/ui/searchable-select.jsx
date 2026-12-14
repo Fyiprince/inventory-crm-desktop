@@ -33,10 +33,32 @@ export function SearchableSelect({
   testId,
 }) {
   const [open, setOpen] = React.useState(false);
+  const [search, setSearch] = React.useState('');
   const selected = options.find((option) => option.value === value);
+  const query = search.trim().toLocaleLowerCase();
+  const filteredOptions = options.filter((option) => {
+    if (!query) return true;
+
+    const text = String(option.searchText || `${option.label} ${option.value}`)
+      .toLocaleLowerCase();
+    const terms = query.split(/\s+/);
+    const numericTokens = text.match(/[a-z0-9]+/g) || [];
+
+    return terms.every((term) =>
+      /^\d+$/.test(term)
+        ? numericTokens.includes(term)
+        : text.includes(term)
+    );
+  });
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(nextOpen) => {
+        setOpen(nextOpen);
+        if (!nextOpen) setSearch('');
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
           type="button"
@@ -62,11 +84,17 @@ export function SearchableSelect({
         align="start"
         className={cn('w-[var(--radix-popover-trigger-width)] p-0', contentClassName)}
       >
-        <Command shouldFilter>
-          <CommandInput placeholder={searchPlaceholder} />
+        <Command shouldFilter={false}>
+          <CommandInput
+            placeholder={searchPlaceholder}
+            value={search}
+            onValueChange={setSearch}
+          />
           <CommandList>
-            <CommandEmpty>{emptyMessage}</CommandEmpty>
-            {options.map((option) => (
+            {filteredOptions.length === 0 && (
+              <CommandEmpty>{emptyMessage}</CommandEmpty>
+            )}
+            {filteredOptions.map((option) => (
               <CommandItem
                 key={option.value}
                 value={option.searchText || `${option.label} ${option.value}`}

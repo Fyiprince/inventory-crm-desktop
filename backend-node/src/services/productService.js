@@ -207,6 +207,18 @@ async function remove(id) {
   });
 }
 
+async function removeMany(ids) {
+  return prisma.$transaction((tx) =>
+    tx.product.deleteMany({
+      where: {
+        id: {
+          in: ids,
+        },
+      },
+    })
+  );
+}
+
 async function lowStock() {
   const products = await prisma.product.findMany({
     include: {
@@ -231,5 +243,6 @@ module.exports = {
   create,
   update,
   remove,
+  removeMany,
   lowStock,
 };

@@ -53,6 +53,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
+import { Checkbox } from '@/components/ui/checkbox';
 
 import {
   Dialog,
@@ -373,6 +374,8 @@ export default function Products() {
   const [editing, setEditing] = React.useState(null);
 
   const [confirmId, setConfirmId] = React.useState(null);
+  const [selectedIds, setSelectedIds] = React.useState([]);
+  const [bulkConfirmOpen, setBulkConfirmOpen] = React.useState(false);
 
   /* -------------------------------------------------------
      IMPORT STATE
@@ -850,6 +853,7 @@ export default function Products() {
         queryKey: ['inventory'],
       });
 
+      setSelectedIds((ids) => ids.filter((id) => id !== confirmId));
       setConfirmId(null);
     },
 
@@ -860,6 +864,21 @@ export default function Products() {
           'Failed to delete product'
       );
     },
+  });
+
+  const bulkDeleteMut = useMutation({
+    mutationFn: productsApi.removeMany,
+    onSuccess: (result) => {
+      toast.success(`${result.deleted} product${result.deleted === 1 ? '' : 's'} deleted`);
+      setSelectedIds([]);
+      setBulkConfirmOpen(false);
+      qc.invalidateQueries({ queryKey: ['products'] });
+      qc.invalidateQueries({ queryKey: ['prods-all'] });
+      qc.invalidateQueries({ queryKey: ['summary'] });
+      qc.invalidateQueries({ queryKey: ['inventory'] });
+    },
+    onError: (error) =>
+      toast.error(error?.friendly || error?.message || 'Failed to delete selected products'),
   });
 
 
@@ -1043,7 +1062,53 @@ export default function Products() {
      TABLE COLUMNS
      ======================================================= */
 
+  const visibleIds = displayedProducts.map((product) => product.id);
+  const selectedVisibleCount = visibleIds.filter((id) =>
+    selectedIds.includes(id)
+  ).length;
+  const allVisibleSelected =
+    visibleIds.length > 0 && selectedVisibleCount === visibleIds.length;
+
   const columns = [
+    {
+      key: 'select',
+      headerCell: () => (
+        <Checkbox
+          aria-label="Select all products on this page"
+          checked={
+            allVisibleSelected
+              ? true
+              : selectedVisibleCount > 0
+                ? 'indeterminate'
+                : false
+          }
+          onCheckedChange={(checked) => {
+            setSelectedIds((current) => {
+              if (checked) {
+                return [...new Set([...current, ...visibleIds])];
+              }
+              return current.filter((id) => !visibleIds.includes(id));
+            });
+          }}
+          disabled={visibleIds.length === 0 || bulkDeleteMut.isPending}
+        />
+      ),
+      cell: (row) => (
+        <Checkbox
+          aria-label={`Select product ${row.name}`}
+          checked={selectedIds.includes(row.id)}
+          onCheckedChange={(checked) => {
+            setSelectedIds((current) =>
+              checked
+                ? [...new Set([...current, row.id])]
+                : current.filter((id) => id !== row.id)
+            );
+          }}
+          disabled={bulkDeleteMut.isPending}
+          data-testid={`product-select-${row.sku}`}
+        />
+      ),
+    },
     {
       key: 'sku',
       header: 'SKU',
@@ -1669,6 +1734,28 @@ export default function Products() {
           TABLE
           ================================================= */}
 
+      {selectedIds.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-3 py-2">
+          <span className="text-sm font-medium text-zinc-800">
+            {selectedIds.length} product{selectedIds.length === 1 ? '' : 's'} selected
+          </span>
+          <Button
+            variant="destructive"
+            size="sm"
+            disabled={bulkDeleteMut.isPending}
+            onClick={() => setBulkConfirmOpen(true)}
+            data-testid="products-delete-selected"
+          >
+            {bulkDeleteMut.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Trash2 className="h-4 w-4" />
+            )}
+            Delete selected
+          </Button>
+        </div>
+      )}
+
       <DataTable
         columns={columns}
         data={displayedProducts}
@@ -2016,6 +2103,21 @@ export default function Products() {
         confirmLabel="Delete"
         destructive
         testId="product-delete-confirm"
+      />
+
+      <ConfirmDialog
+        open={bulkConfirmOpen}
+        onOpenChange={setBulkConfirmOpen}
+        title={`Delete ${selectedIds.length} selected product${selectedIds.length === 1 ? '' : 's'}?`}
+        description="This will also delete related transactions for the selected products. This cannot be undone."
+        onConfirm={() => {
+          if (!bulkDeleteMut.isPending && selectedIds.length > 0) {
+            bulkDeleteMut.mutate(selectedIds);
+          }
+        }}
+        confirmLabel="Delete selected"
+        destructive
+        testId="products-bulk-delete-confirm"
       />
 
     </div>

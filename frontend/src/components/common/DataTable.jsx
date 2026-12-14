@@ -29,15 +29,17 @@ export function DataTable({
             <tr>
               {columns.map((col) => (
                 <th key={col.key} className="data-head" style={{ width: col.width }}>
-                  <button
-                    className={`flex items-center gap-1 ${col.sortable ? 'cursor-pointer hover:text-zinc-900' : 'cursor-default'}`}
-                    onClick={() => col.sortable && handleSort(col.key)}
-                    disabled={!col.sortable}
-                    type="button"
-                  >
-                    {col.header}
-                    {col.sortable && <ArrowUpDown className={`w-3 h-3 ${sortBy === col.key ? 'text-zinc-900' : 'text-zinc-400'}`} />}
-                  </button>
+                  {col.headerCell ? col.headerCell() : (
+                    <button
+                      className={`flex items-center gap-1 ${col.sortable ? 'cursor-pointer hover:text-zinc-900' : 'cursor-default'}`}
+                      onClick={() => col.sortable && handleSort(col.key)}
+                      disabled={!col.sortable}
+                      type="button"
+                    >
+                      {col.header}
+                      {col.sortable && <ArrowUpDown className={`w-3 h-3 ${sortBy === col.key ? 'text-zinc-900' : 'text-zinc-400'}`} />}
+                    </button>
+                  )}
                 </th>
               ))}
             </tr>

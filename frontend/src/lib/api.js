@@ -31,9 +31,17 @@ const resource = (path) => ({
 export const productsApi = {
   ...resource('/products'),
   lowStock: () => http.get('/products/low-stock').then((r) => r.data),
+  removeMany: (ids) => http.post('/products/delete-many', { ids }).then((r) => r.data),
 };
 export const categoriesApi = resource('/categories');
-export const suppliersApi = resource('/suppliers');
+export const suppliersApi = {
+  ...resource('/suppliers'),
+  importFile: (file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return http.post('/suppliers/import', formData).then((r) => r.data);
+  },
+};
 export const projectsApi = resource('/projects');
 
 export const transactionsApi = {
