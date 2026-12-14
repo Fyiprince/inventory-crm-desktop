@@ -1,0 +1,64 @@
+name: Build Windows installer
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            backend-node/package-lock.json
+            frontend/package-lock.json
+
+      - name: Install root dependencies
+        run: npm ci
+
+      - name: Install backend dependencies
+        run: npm ci --prefix backend-node
+
+      - name: Install frontend dependencies
+        run: npm ci --prefix frontend
+
+      - name: Build full NSIS installer
+        run: npm run dist:win
+
+      - name: Verify installer
+        shell: pwsh
+        run: |
+          $installers = @(Get-ChildItem release -Filter 'Inventory CRM Setup *.exe' -File)
+          if ($installers.Count -ne 1) {
+            throw "Expected one full Windows installer, found $($installers.Count)."
+          }
+
+          $installer = $installers[0]
+          if ($installer.Length -lt 50MB) {
+            throw "Installer is unexpectedly small ($($installer.Length) bytes); refusing to publish it."
+          }
+
+          Get-FileHash $installer.FullName -Algorithm SHA256 | Format-List
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Inventory-CRM-Windows-Installer-1.0.1
+          path: release/Inventory CRM Setup 1.0.1.exe
+          if-no-files-found: error
+          retention-days: 14

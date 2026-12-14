@@ -21,6 +21,8 @@ backend-package/backups/
 
 # Build output
 dist/
+release/
+release-portable/
 dist_electron/
 frontend/build/
 backend-package/

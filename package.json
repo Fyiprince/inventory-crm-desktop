@@ -1,6 +1,6 @@
 {
   "name": "inventory-crm-desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Recovered offline-first Inventory CRM — Electron + React + Express + Prisma + SQLite.",
   "main": "electron/main.js",
@@ -12,6 +12,7 @@
     "electron": "electron .",
     "start": "npm run frontend:build && electron .",
     "dist:win": "npm run frontend:build && electron-builder --win nsis",
+    "dist:win:portable": "npm run frontend:build && electron-builder --win portable --config.directories.output=release-portable",
     "dist:dir": "npm run frontend:build && electron-builder --dir"
   },
   "devDependencies": {
@@ -22,7 +23,7 @@
     "appId": "com.inventorycrm.desktop",
     "productName": "Inventory CRM",
     "directories": {
-      "output": "dist"
+      "output": "release"
     },
     "files": [
       "electron/**/*",
@@ -72,6 +73,7 @@
     "nsis": {
       "oneClick": false,
       "perMachine": false,
+      "differentialPackage": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
