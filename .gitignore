@@ -1,6 +1,7 @@
 # Dependencies
 node_modules/
 backend-node/node_modules/
+backend-node/generated/
 frontend/node_modules/
 backend-package/node_modules/
 

@@ -11,7 +11,7 @@ fs.mkdirSync(path.dirname(templateDbPath), { recursive: true });
 
 const env = {
   ...process.env,
-  DATABASE_URL: 'file:./prisma/template.db',
+  DATABASE_URL: 'file:./template.db',
 };
 
 const result = spawnSync(

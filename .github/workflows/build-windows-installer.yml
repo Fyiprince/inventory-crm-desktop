@@ -34,11 +34,37 @@ jobs:
       - name: Install backend dependencies
         run: npm ci --prefix backend-node
 
+      - name: Verify generated Prisma client
+        shell: pwsh
+        run: |
+          $clientEntry = 'backend-node/generated/prisma-client/index.js'
+          if (-not (Test-Path $clientEntry)) {
+            throw "Generated Prisma client is missing: $clientEntry"
+          }
+          if (-not (Test-Path 'backend-node/prisma/template.db')) {
+            throw 'SQLite template database is missing.'
+          }
+
       - name: Install frontend dependencies
         run: npm ci --prefix frontend
 
       - name: Build full NSIS installer
         run: npm run dist:win
+
+      - name: Verify packaged Prisma client
+        shell: pwsh
+        run: |
+          $clientEntry = 'release/win-unpacked/resources/backend-node/generated/prisma-client/index.js'
+          if (-not (Test-Path $clientEntry)) {
+            throw "Packaged Prisma client is missing: $clientEntry"
+          }
+          if (-not (Test-Path 'release/win-unpacked/resources/backend-node/prisma/template.db')) {
+            throw 'Packaged SQLite template database is missing.'
+          }
+
+          $templateDb = (Resolve-Path 'release/win-unpacked/resources/backend-node/prisma/template.db').Path
+          $env:DATABASE_URL = "file:$templateDb"
+          node -e 'const prisma = require("./release/win-unpacked/resources/backend-node/src/prisma"); prisma.$queryRawUnsafe("PRAGMA table_info(\"Product\")").then((rows) => { if (!rows.length) throw new Error("Packaged database has no Product table"); console.log("Packaged Prisma client opened the database successfully"); }).catch((error) => { console.error(error); process.exitCode = 1; }).finally(() => prisma.$disconnect());'
 
       - name: Verify installer
         shell: pwsh
@@ -58,7 +84,7 @@ jobs:
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
-          name: Inventory-CRM-Windows-Installer-1.0.1
-          path: release/Inventory CRM Setup 1.0.1.exe
+          name: Inventory-CRM-Windows-Installer-1.0.2
+          path: release/Inventory CRM Setup 1.0.2.exe
           if-no-files-found: error
           retention-days: 14

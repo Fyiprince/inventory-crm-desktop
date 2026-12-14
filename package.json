@@ -1,6 +1,6 @@
 {
   "name": "inventory-crm-desktop",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "Recovered offline-first Inventory CRM — Electron + React + Express + Prisma + SQLite.",
   "main": "electron/main.js",
@@ -11,8 +11,8 @@
     "backend:dev": "npm --prefix backend-node run dev",
     "electron": "electron .",
     "start": "npm run frontend:build && electron .",
-    "dist:win": "npm run frontend:build && electron-builder --win nsis --publish never",
-    "dist:win:portable": "npm run frontend:build && electron-builder --win portable --config.directories.output=release-portable",
+    "dist:win": "npm --prefix backend-node run prisma:sync-template && npm run frontend:build && electron-builder --win nsis --publish never",
+    "dist:win:portable": "npm --prefix backend-node run prisma:sync-template && npm run frontend:build && electron-builder --win portable --config.directories.output=release-portable",
     "dist:dir": "npm run frontend:build && electron-builder --dir"
   },
   "devDependencies": {

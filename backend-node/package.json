@@ -7,7 +7,7 @@
     "start": "node src/server.js",
     "dev": "node scripts/dev-server.js",
     "postinstall": "prisma generate && node scripts/sync-template-db.js",
-    "prisma:generate": "prisma generate",
+    "prisma:generate": "prisma generate --schema prisma/schema.prisma",
     "prisma:sync-template": "node scripts/sync-template-db.js",
     "prisma:migrate": "prisma migrate deploy",
     "prisma:push": "prisma db push --skip-generate --accept-data-loss"
